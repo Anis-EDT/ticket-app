@@ -1,0 +1,26 @@
+[
+  {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "name": "Équipe Commerciale Paris",
+    "description": "Équipe pilote : commerciaux, RH et support administratif du siège.",
+    "admin_id": "20000000-0000-4000-8000-000000000001",
+    "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000002",
+    "name": "Équipe Lyon",
+    "description": "Agence régionale Auvergne-Rhône-Alpes.",
+    "admin_id": "20000000-0000-4000-8000-000000000007",
+    "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000003",
+    "name": "Équipe Lille",
+    "description": "Agence régionale Hauts-de-France.",
+    "admin_id": "20000000-0000-4000-8000-000000000010",
+    "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z"
+  }
+]
