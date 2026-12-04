@@ -32,7 +32,7 @@ use super::{
     PageRequest, RepoError, RepoResult, SortField, SortOrder, TeamRepo, TicketFilter, TicketRepo,
     TicketStatsRaw, UserRepo,
 };
-use crate::models::{AppRole, Priority, Service, Status, Team, Ticket, User};
+use crate::models::{Priority, Role, Service, Status, Team, Ticket, User};
 
 pub const TEAMS: &str = "teams";
 pub const USERS: &str = "users";
@@ -46,6 +46,21 @@ impl From<mongodb::error::Error> for RepoError {
     fn from(err: mongodb::error::Error) -> Self {
         RepoError::Backend(err.to_string())
     }
+}
+
+/// Like the `From` impl above, but recognizes a unique-index violation (server error
+/// code 11000) and returns `RepoError::Duplicate` so the API can answer 409.
+///
+/// Rust note: `err.kind` is a `Box<ErrorKind>`; `.as_ref()` borrows what's inside the box
+/// so we can pattern-match on it without moving it out.
+fn write_error(err: mongodb::error::Error) -> RepoError {
+    use mongodb::error::{ErrorKind, WriteFailure};
+    if let ErrorKind::Write(WriteFailure::WriteError(e)) = err.kind.as_ref() {
+        if e.code == 11000 {
+            return RepoError::Duplicate;
+        }
+    }
+    err.into()
 }
 
 fn parse_id(raw: &str) -> Result<Uuid, RepoError> {
@@ -99,9 +114,12 @@ pub struct UserDoc {
     pub last_name: String,
     pub email: String,
     pub business_role: String,
-    pub app_role: AppRole,
+    pub role: Role,
+    pub password_hash: String,
+    pub must_change_password: bool,
     pub is_active: bool,
     pub created_at: bson::DateTime,
+    pub updated_at: bson::DateTime,
     pub deleted_at: Option<bson::DateTime>,
 }
 
@@ -159,9 +177,12 @@ impl From<&User> for UserDoc {
             last_name: u.last_name.clone(),
             email: u.email.clone(),
             business_role: u.business_role.clone(),
-            app_role: u.app_role,
+            role: u.role,
+            password_hash: u.password_hash.clone(),
+            must_change_password: u.must_change_password,
             is_active: u.is_active,
             created_at: to_bson_date(u.created_at),
+            updated_at: to_bson_date(u.updated_at),
             deleted_at: u.deleted_at.map(to_bson_date),
         }
     }
@@ -177,9 +198,12 @@ impl TryFrom<UserDoc> for User {
             last_name: d.last_name,
             email: d.email,
             business_role: d.business_role,
-            app_role: d.app_role,
+            role: d.role,
+            password_hash: d.password_hash,
+            must_change_password: d.must_change_password,
             is_active: d.is_active,
             created_at: from_bson_date(d.created_at)?,
+            updated_at: from_bson_date(d.updated_at)?,
             deleted_at: d.deleted_at.map(from_bson_date).transpose()?,
         })
     }
@@ -324,6 +348,14 @@ impl TeamRepo for MongoTeamRepo {
         let cursor = self.coll.find(doc! {}).sort(doc! { "name": 1 }).await?;
         convert_all(collect(cursor).await?)
     }
+
+    async fn insert(&self, team: &Team) -> RepoResult<()> {
+        self.coll
+            .insert_one(TeamDoc::from(team))
+            .await
+            .map_err(write_error)?;
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -353,6 +385,34 @@ impl UserRepo for MongoUserRepo {
 
     async fn list_all(&self) -> RepoResult<Vec<User>> {
         convert_all(collect(self.coll.find(alive()).await?).await?)
+    }
+
+    async fn find_by_email(&self, email: &str) -> RepoResult<Option<User>> {
+        let mut filter = alive();
+        filter.insert("email", email);
+        self.coll
+            .find_one(filter)
+            .await?
+            .map(User::try_from)
+            .transpose()
+    }
+
+    async fn insert(&self, user: &User) -> RepoResult<()> {
+        // The unique index on `email` does the duplicate check atomically.
+        self.coll
+            .insert_one(UserDoc::from(user))
+            .await
+            .map_err(write_error)?;
+        Ok(())
+    }
+
+    async fn update(&self, user: &User) -> RepoResult<bool> {
+        let result = self
+            .coll
+            .replace_one(doc! { "_id": user.id.to_string() }, UserDoc::from(user))
+            .await
+            .map_err(write_error)?;
+        Ok(result.matched_count == 1)
     }
 }
 
@@ -656,7 +716,9 @@ mod tests {
         let d = doc! {
             "_id": Uuid::from_u128(5).to_string(), "team_id": Uuid::from_u128(1).to_string(),
             "first_name": "A", "last_name": "B", "email": "a@b.c", "business_role": "RH",
-            "app_role": "Agent", "is_active": true, "created_at": bson::DateTime::now(),
+            "role": "agent", "password_hash": "$argon2id$x", "must_change_password": false,
+            "is_active": true, "created_at": bson::DateTime::now(),
+            "updated_at": bson::DateTime::now(),
         };
         let user = User::try_from(bson::from_document::<UserDoc>(d).unwrap()).unwrap();
         assert!(user.deleted_at.is_none());

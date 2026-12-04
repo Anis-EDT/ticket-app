@@ -38,7 +38,7 @@ async fn me_returns_user_team_and_permissions() {
     let (status, body) = get("/api/v1/me", Some(JULIEN_AGENT_T1)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["full_name"], "Julien Bernard");
-    assert_eq!(body["app_role"], "Agent");
+    assert_eq!(body["role"], "agent");
     assert_eq!(body["team"]["id"], TEAM_1);
     assert_eq!(body["permissions"]["can_manage_team"], false);
 

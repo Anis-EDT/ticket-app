@@ -1,4 +1,4 @@
-import type { AppRole, Priority, Service, SortField, Status } from './api/types'
+import type { Priority, Role, Service, SortField, Status } from './api/types'
 
 export const STATUS_LABEL: Record<Status, string> = {
   Open: 'Ouvert',
@@ -18,9 +18,9 @@ export const SERVICE_LABEL: Record<Service, string> = {
   ADP: 'ADP — Administration du personnel',
 }
 
-export const ROLE_LABEL: Record<AppRole, string> = {
-  TeamAdmin: "Admin d'équipe",
-  Agent: 'Agent',
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Admin',
+  agent: 'Agent',
 }
 
 export const SORT_LABEL: Record<SortField, string> = {

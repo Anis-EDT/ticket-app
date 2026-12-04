@@ -19,7 +19,18 @@ dotenvy = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
+argon2 = "0.5"
+password-hash = { version = "0.5", features = ["getrandom"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+
+# argon2 is intentionally slow, and ~10x slower unoptimized: compile it (and its hash
+# function) with optimizations even in debug builds, so tests and `cargo run` stay fast.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

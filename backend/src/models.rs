@@ -64,10 +64,13 @@ pub enum Service {
     Adp,
 }
 
-/// Application role: decides permissions. Distinct from the business role (free text).
+/// Application role (spec, "Authentification et autorisations"): `admin` manages user
+/// accounts, `agent` doesn't. Distinct from the business role (free text).
+/// Stored and sent as "admin" / "agent", the spelling the spec uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AppRole {
-    TeamAdmin,
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Admin,
     Agent,
 }
 
@@ -90,15 +93,30 @@ pub struct User {
     pub email: String,
     /// "Rôle métier" (RH, Ingénieur d'affaires...). Free text on purpose: it doesn't drive permissions.
     pub business_role: String,
-    pub app_role: AppRole,
+    pub role: Role,
+    /// Argon2id PHC string (`$argon2id$v=19$...`, salt included). Never leaves the
+    /// backend: DTOs are built field by field and simply don't copy it.
+    pub password_hash: String,
+    /// True after creation by an admin or a reset: the user must pick a new password
+    /// before using anything else.
+    pub must_change_password: bool,
     pub is_active: bool,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+}
+
+/// Emails are compared and stored in lowercase, without surrounding spaces.
+pub fn normalize_email(raw: &str) -> String {
+    raw.trim().to_lowercase()
 }
 
 impl User {
     pub fn full_name(&self) -> String {
+        // `trim` so a user without last name doesn't get a trailing space.
         format!("{} {}", self.first_name, self.last_name)
+            .trim()
+            .to_string()
     }
 }
 

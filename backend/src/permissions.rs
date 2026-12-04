@@ -5,17 +5,17 @@
 
 use uuid::Uuid;
 
-use crate::models::{AppRole, Ticket, User};
+use crate::models::{Role, Ticket, User};
 
 /// Any member of a team can read all of that team's tickets.
 pub fn can_read_ticket(user: &User, ticket: &Ticket) -> bool {
     ticket.team_id == user.team_id
 }
 
-/// Agents edit their own tickets; a Team Admin edits any ticket of their team.
+/// Agents edit their own tickets; an admin edits any ticket of their team.
+/// (Temporary: step 5 of the auth work opens every ticket to every logged-in user.)
 pub fn can_edit_ticket(user: &User, ticket: &Ticket) -> bool {
-    can_read_ticket(user, ticket)
-        && (ticket.creator_id == user.id || user.app_role == AppRole::TeamAdmin)
+    can_read_ticket(user, ticket) && (ticket.creator_id == user.id || user.role == Role::Admin)
 }
 
 /// Same rule as editing (decision D4).
@@ -28,9 +28,9 @@ pub fn can_view_team(user: &User, team_id: Uuid) -> bool {
     user.team_id == team_id
 }
 
-/// Only the Team Admin of a team manages it (used from phase 2, exposed to the UI now).
+/// Only an admin of a team manages it (used from phase 2, exposed to the UI now).
 pub fn can_manage_team(user: &User, team_id: Uuid) -> bool {
-    user.team_id == team_id && user.app_role == AppRole::TeamAdmin
+    user.team_id == team_id && user.role == Role::Admin
 }
 
 #[cfg(test)]
@@ -39,7 +39,7 @@ mod tests {
     use crate::models::{Priority, Service, Status};
     use chrono::Utc;
 
-    fn user(team: u128, id: u128, role: AppRole) -> User {
+    fn user(team: u128, id: u128, role: Role) -> User {
         User {
             id: Uuid::from_u128(id),
             team_id: Uuid::from_u128(team),
@@ -47,9 +47,12 @@ mod tests {
             last_name: "B".into(),
             email: "a@b.c".into(),
             business_role: "RH".into(),
-            app_role: role,
+            role,
+            password_hash: String::new(),
+            must_change_password: false,
             is_active: true,
             created_at: Utc::now(),
+            updated_at: Utc::now(),
             deleted_at: None,
         }
     }
@@ -72,7 +75,7 @@ mod tests {
 
     #[test]
     fn agent_reads_team_tickets_but_edits_only_own() {
-        let agent = user(1, 10, AppRole::Agent);
+        let agent = user(1, 10, Role::Agent);
         let own = ticket(1, 10);
         let colleague = ticket(1, 11);
         assert!(can_read_ticket(&agent, &own));
@@ -85,8 +88,8 @@ mod tests {
 
     #[test]
     fn nobody_reads_other_teams_tickets() {
-        let agent = user(1, 10, AppRole::Agent);
-        let admin = user(1, 1, AppRole::TeamAdmin);
+        let agent = user(1, 10, Role::Agent);
+        let admin = user(1, 1, Role::Admin);
         let other = ticket(2, 20);
         assert!(!can_read_ticket(&agent, &other));
         assert!(!can_read_ticket(&admin, &other));
@@ -95,15 +98,15 @@ mod tests {
 
     #[test]
     fn team_admin_edits_any_ticket_of_own_team() {
-        let admin = user(1, 1, AppRole::TeamAdmin);
+        let admin = user(1, 1, Role::Admin);
         assert!(can_edit_ticket(&admin, &ticket(1, 11)));
         assert!(can_delete_ticket(&admin, &ticket(1, 11)));
     }
 
     #[test]
     fn team_visibility_and_management() {
-        let agent = user(1, 10, AppRole::Agent);
-        let admin = user(1, 1, AppRole::TeamAdmin);
+        let agent = user(1, 10, Role::Agent);
+        let admin = user(1, 1, Role::Admin);
         assert!(can_view_team(&agent, Uuid::from_u128(1)));
         assert!(!can_view_team(&agent, Uuid::from_u128(2)));
         assert!(!can_manage_team(&agent, Uuid::from_u128(1)));

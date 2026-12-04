@@ -1,12 +1,16 @@
 //! HTTP layer: URL -> handler. Handlers are thin: extract, call a service, return JSON.
 
+mod auth;
 mod dashboard;
 mod dev;
 mod me;
 mod teams;
 mod tickets;
 
-use axum::{routing::get, Json, Router};
+use axum::{
+    routing::{get, post},
+    Json, Router,
+};
 use serde_json::{json, Value};
 
 use crate::state::AppState;
@@ -14,6 +18,8 @@ use crate::state::AppState;
 pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/me", get(auth::me))
         .route("/me", get(me::me))
         .route("/tickets", get(tickets::list).post(tickets::create))
         .route(

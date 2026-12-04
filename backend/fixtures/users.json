@@ -6,9 +6,12 @@
     "last_name": "Martin",
     "email": "claire.martin@exemple-societe.fr",
     "business_role": "Manager",
-    "app_role": "TeamAdmin",
+    "role": "admin",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -18,9 +21,12 @@
     "last_name": "Bernard",
     "email": "julien.bernard@exemple-societe.fr",
     "business_role": "Ingénieur d'affaires",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -30,9 +36,12 @@
     "last_name": "Dubois",
     "email": "sophie.dubois@exemple-societe.fr",
     "business_role": "RH",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -42,9 +51,12 @@
     "last_name": "Benali",
     "email": "karim.benali@exemple-societe.fr",
     "business_role": "Ingénieur d'affaires",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -54,9 +66,12 @@
     "last_name": "Moreau",
     "email": "lea.moreau@exemple-societe.fr",
     "business_role": "Assistante commerciale",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -66,9 +81,12 @@
     "last_name": "Petit",
     "email": "thomas.petit@exemple-societe.fr",
     "business_role": "Ingénieur d'affaires",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": false,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -78,9 +96,12 @@
     "last_name": "Robert",
     "email": "nicolas.robert@exemple-societe.fr",
     "business_role": "Manager",
-    "app_role": "TeamAdmin",
+    "role": "admin",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -90,9 +111,12 @@
     "last_name": "Richard",
     "email": "camille.richard@exemple-societe.fr",
     "business_role": "RH",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -102,9 +126,12 @@
     "last_name": "Haddad",
     "email": "mehdi.haddad@exemple-societe.fr",
     "business_role": "Ingénieur d'affaires",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -114,9 +141,12 @@
     "last_name": "Laurent",
     "email": "isabelle.laurent@exemple-societe.fr",
     "business_role": "Manager",
-    "app_role": "TeamAdmin",
+    "role": "admin",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -126,9 +156,12 @@
     "last_name": "Simon",
     "email": "antoine.simon@exemple-societe.fr",
     "business_role": "Chargé de recrutement",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   },
   {
@@ -138,9 +171,12 @@
     "last_name": "Mercier",
     "email": "nadia.mercier@exemple-societe.fr",
     "business_role": "Ingénieur d'affaires",
-    "app_role": "Agent",
+    "role": "agent",
+    "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$CrRe46TUGTSCR0tjB1MfQQ$fEKOT5XnTGSkKmt+zuEVT9R9sS4Dqi8ZPubN7GirP0c",
+    "must_change_password": false,
     "is_active": true,
     "created_at": "2026-06-01T08:00:00Z",
+    "updated_at": "2026-06-01T08:00:00Z",
     "deleted_at": null
   }
 ]

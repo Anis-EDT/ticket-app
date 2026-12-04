@@ -68,7 +68,7 @@ export function TeamPage() {
                   </td>
                   <td>{m.business_role}</td>
                   <td>
-                    <span className={`badge role-${m.app_role}`}>{ROLE_LABEL[m.app_role]}</span>
+                    <span className={`badge role-${m.role}`}>{ROLE_LABEL[m.role]}</span>
                   </td>
                   <td className="muted">{m.email}</td>
                   <td>{m.is_active ? 'Actif' : 'Désactivé'}</td>

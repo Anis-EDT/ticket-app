@@ -40,7 +40,7 @@ export function UserSwitcher() {
               .filter((u) => u.team.name === team)
               .map((u) => (
                 <option key={u.id} value={u.id} disabled={!u.is_active}>
-                  {u.full_name} · {ROLE_LABEL[u.app_role]}
+                  {u.full_name} · {ROLE_LABEL[u.role]}
                   {u.is_active ? '' : ' (désactivé)'}
                 </option>
               ))}

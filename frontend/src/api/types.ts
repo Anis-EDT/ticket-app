@@ -3,7 +3,7 @@
 export type Status = 'Open' | 'InProgress' | 'Done'
 export type Priority = 'Low' | 'Normal' | 'High' | 'Critical'
 export type Service = 'ADV' | 'ADP'
-export type AppRole = 'TeamAdmin' | 'Agent'
+export type Role = 'admin' | 'agent'
 export type SortField = 'created_at' | 'updated_at' | 'priority' | 'status' | 'title'
 export type SortOrder = 'asc' | 'desc'
 
@@ -24,7 +24,8 @@ export interface User {
   full_name: string
   email: string
   business_role: string
-  app_role: AppRole
+  role: Role
+  must_change_password: boolean
   is_active: boolean
   team: TeamSummary
 }

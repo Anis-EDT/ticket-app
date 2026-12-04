@@ -16,8 +16,18 @@ use crate::repo::RepoError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    /// No token, or a token that isn't ours / is malformed.
     #[error("authentification requise")]
     Unauthorized,
+    #[error("session expirée, veuillez vous reconnecter")]
+    SessionExpired,
+    /// Same message whether the email is unknown or the password wrong (spec), so the
+    /// login can't be used to find out which emails have an account.
+    #[error("Identifiants invalides")]
+    InvalidCredentials,
+    /// Only returned after a CORRECT password, so it reveals nothing to a stranger.
+    #[error("Ce compte est désactivé. Contactez votre administrateur.")]
+    AccountDisabled,
     /// The user can see the resource but isn't allowed to do this action on it.
     #[error("{0}")]
     Forbidden(String),
@@ -35,7 +45,11 @@ pub enum AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
-            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            AppError::Unauthorized | AppError::SessionExpired => {
+                (StatusCode::UNAUTHORIZED, "unauthorized")
+            }
+            AppError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
+            AppError::AccountDisabled => (StatusCode::UNAUTHORIZED, "account_disabled"),
             AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
@@ -54,7 +68,11 @@ impl IntoResponse for AppError {
 /// Lets us write `repo.find(...).await?` inside services that return `AppError`.
 impl From<RepoError> for AppError {
     fn from(err: RepoError) -> Self {
-        AppError::Internal(err.to_string())
+        match err {
+            // The only unique index is `users.email`.
+            RepoError::Duplicate => AppError::Conflict("cet email est déjà utilisé".into()),
+            RepoError::Backend(detail) => AppError::Internal(detail),
+        }
     }
 }
 

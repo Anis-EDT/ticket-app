@@ -13,14 +13,18 @@ Tu peux les modifier à la main ; il suffit de relancer `cargo run`.
 
 ## Utilisateurs utiles pour tester
 
-| Nom | id (header `X-User-Id`) | Équipe | Rôle | À tester |
+| Nom | id (header `X-User-Id`) | Équipe | Rôle (`role`) | À tester |
 |---|---|---|---|---|
-| Claire Martin | `20000000-0000-4000-8000-000000000001` | Paris | TeamAdmin | peut modifier tous les tickets de Paris |
-| Julien Bernard | `20000000-0000-4000-8000-000000000002` | Paris | Agent | modifie seulement ses tickets |
-| Sophie Dubois | `20000000-0000-4000-8000-000000000003` | Paris | Agent (RH) | |
-| Thomas Petit | `20000000-0000-4000-8000-000000000006` | Paris | Agent | **désactivé** → 401 |
-| Nicolas Robert | `20000000-0000-4000-8000-000000000007` | Lyon | TeamAdmin | ne voit rien de Paris |
-| Isabelle Laurent | `20000000-0000-4000-8000-000000000010` | Lille | TeamAdmin | |
+| Claire Martin | `20000000-0000-4000-8000-000000000001` | Paris | admin | peut modifier tous les tickets de Paris |
+| Julien Bernard | `20000000-0000-4000-8000-000000000002` | Paris | agent | modifie seulement ses tickets |
+| Sophie Dubois | `20000000-0000-4000-8000-000000000003` | Paris | agent (RH) | |
+| Thomas Petit | `20000000-0000-4000-8000-000000000006` | Paris | agent | **désactivé** → 401 |
+| Nicolas Robert | `20000000-0000-4000-8000-000000000007` | Lyon | admin | ne voit rien de Paris |
+| Isabelle Laurent | `20000000-0000-4000-8000-000000000010` | Lille | admin | |
+
+**Mot de passe de tous les utilisateurs des fixtures : `Password123!`** (haché en argon2id dans
+`users.json`, `must_change_password: false`). Pour la connexion : leur email, ex. `julien.bernard@exemple-societe.fr`.
+Les admins d'équipe des fixtures sont devenus `admin` (gestion des comptes).
 
 12 utilisateurs, 40 tickets (dont 4 supprimés logiquement : `deleted_at` renseigné).
 

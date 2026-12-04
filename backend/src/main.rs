@@ -1,4 +1,8 @@
-use ticket_api::{build_app, state::AppState};
+use ticket_api::{
+    bootstrap::{self, AdminSeed, SeedOutcome},
+    build_app,
+    state::AppState,
+};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -20,6 +24,25 @@ async fn main() {
             std::process::exit(1);
         }
     };
+
+    // First admin from ADMIN_EMAIL / ADMIN_PASSWORD (see bootstrap.rs).
+    match AdminSeed::from_env() {
+        Ok(Some(seed)) => match bootstrap::ensure_admin(&state, &seed).await {
+            Ok(SeedOutcome::Created { email }) => tracing::info!("first admin created: {email}"),
+            Ok(SeedOutcome::AlreadyExists { email }) => {
+                tracing::info!("admin seed: {email} already exists, nothing to do")
+            }
+            Err(e) => {
+                tracing::error!("admin seed failed: {e:?}");
+                std::process::exit(1);
+            }
+        },
+        Ok(None) => tracing::warn!("ADMIN_EMAIL / ADMIN_PASSWORD not set: no admin seeded"),
+        Err(e) => {
+            tracing::error!("{e}");
+            std::process::exit(1);
+        }
+    }
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
     let addr = format!("0.0.0.0:{port}");

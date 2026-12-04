@@ -1,10 +1,9 @@
 //! In-memory repositories backed by the JSON fixtures.
 //!
 //! Rust notes:
-//! - Teams and users are only read, so a plain `Vec` is enough.
-//! - Tickets are written too. Requests run in parallel on several threads, so the
-//!   `Vec<Ticket>` sits behind a `tokio::sync::RwLock`: many readers at once, OR one
-//!   writer alone. `.read().await` / `.write().await` return a guard; the lock is
+//! - Everything can be written (tickets, users, and teams for the first admin). Requests
+//!   run in parallel on several threads, so each `Vec` sits behind a
+//!   `tokio::sync::RwLock`: many readers at once, OR one writer alone. `.read().await` / `.write().await` return a guard; the lock is
 //!   released when the guard goes out of scope (end of the block).
 //! - Methods take `&self` (a shared borrow) even for writes: the lock provides the
 //!   mutability inside ("interior mutability"), so the repo itself stays shareable.
@@ -35,11 +34,11 @@ fn load_json<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<Vec<T>, Repo
 }
 
 pub struct MemoryTeamRepo {
-    teams: Vec<Team>,
+    teams: RwLock<Vec<Team>>,
 }
 
 pub struct MemoryUserRepo {
-    users: Vec<User>,
+    users: RwLock<Vec<User>>,
 }
 
 pub struct MemoryTicketRepo {
@@ -68,8 +67,12 @@ pub fn load_fixtures(
 ) -> Result<(MemoryTeamRepo, MemoryUserRepo, MemoryTicketRepo), RepoError> {
     let f = read_fixtures(dir)?;
     Ok((
-        MemoryTeamRepo { teams: f.teams },
-        MemoryUserRepo { users: f.users },
+        MemoryTeamRepo {
+            teams: RwLock::new(f.teams),
+        },
+        MemoryUserRepo {
+            users: RwLock::new(f.users),
+        },
         MemoryTicketRepo {
             tickets: RwLock::new(f.tickets),
         },
@@ -80,45 +83,94 @@ pub fn load_fixtures(
 impl TeamRepo for MemoryTeamRepo {
     async fn find_by_id(&self, id: Uuid) -> RepoResult<Option<Team>> {
         // `.cloned()` turns Option<&Team> into Option<Team>: the caller gets its own copy
-        // instead of a reference tied to the repo's lifetime.
-        Ok(self.teams.iter().find(|t| t.id == id).cloned())
+        // instead of a reference tied to the lock guard's lifetime.
+        let teams = self.teams.read().await;
+        let found = teams.iter().find(|t| t.id == id).cloned();
+        Ok(found)
     }
 
     async fn list_all(&self) -> RepoResult<Vec<Team>> {
-        Ok(self.teams.clone())
+        Ok(self.teams.read().await.clone())
+    }
+
+    async fn insert(&self, team: &Team) -> RepoResult<()> {
+        self.teams.write().await.push(team.clone());
+        Ok(())
     }
 }
 
-impl MemoryUserRepo {
-    fn alive(&self) -> impl Iterator<Item = &User> {
-        self.users.iter().filter(|u| u.deleted_at.is_none())
-    }
+/// Users that aren't soft-deleted. Takes the slice behind the lock guard: the returned
+/// iterator borrows from it, so it can't outlive the guard (the compiler checks that).
+fn alive_users(users: &[User]) -> impl Iterator<Item = &User> {
+    users.iter().filter(|u| u.deleted_at.is_none())
+}
+
+/// Same rule as Mongo's unique index on `email` (which also counts soft-deleted users).
+fn email_taken(users: &[User], email: &str, except_id: Uuid) -> bool {
+    users.iter().any(|u| u.email == email && u.id != except_id)
 }
 
 #[async_trait]
 impl UserRepo for MemoryUserRepo {
     async fn find_by_id(&self, id: Uuid) -> RepoResult<Option<User>> {
-        Ok(self.alive().find(|u| u.id == id).cloned())
+        let users = self.users.read().await;
+        let found = alive_users(&users).find(|u| u.id == id).cloned();
+        Ok(found)
     }
 
     async fn find_by_ids(&self, ids: &[Uuid]) -> RepoResult<Vec<User>> {
-        Ok(self
-            .alive()
+        let users = self.users.read().await;
+        let found = alive_users(&users)
             .filter(|u| ids.contains(&u.id))
             .cloned()
-            .collect())
+            .collect();
+        Ok(found)
     }
 
     async fn list_by_team(&self, team_id: Uuid) -> RepoResult<Vec<User>> {
-        Ok(self
-            .alive()
+        let users = self.users.read().await;
+        let found = alive_users(&users)
             .filter(|u| u.team_id == team_id)
             .cloned()
-            .collect())
+            .collect();
+        Ok(found)
     }
 
     async fn list_all(&self) -> RepoResult<Vec<User>> {
-        Ok(self.alive().cloned().collect())
+        let users = self.users.read().await;
+        let found = alive_users(&users).cloned().collect();
+        Ok(found)
+    }
+
+    async fn find_by_email(&self, email: &str) -> RepoResult<Option<User>> {
+        let users = self.users.read().await;
+        let found = alive_users(&users).find(|u| u.email == email).cloned();
+        Ok(found)
+    }
+
+    async fn insert(&self, user: &User) -> RepoResult<()> {
+        // One write guard for the check AND the push, so two concurrent inserts
+        // can't both pass the check.
+        let mut users = self.users.write().await;
+        if email_taken(&users, &user.email, user.id) {
+            return Err(RepoError::Duplicate);
+        }
+        users.push(user.clone());
+        Ok(())
+    }
+
+    async fn update(&self, user: &User) -> RepoResult<bool> {
+        let mut users = self.users.write().await;
+        if email_taken(&users, &user.email, user.id) {
+            return Err(RepoError::Duplicate);
+        }
+        match users.iter_mut().find(|u| u.id == user.id) {
+            Some(slot) => {
+                *slot = user.clone();
+                Ok(true)
+            }
+            None => Ok(false),
+        }
     }
 }
 

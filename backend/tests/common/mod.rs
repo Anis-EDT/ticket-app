@@ -18,9 +18,11 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use ticket_api::{
     build_app,
+    jwt::JwtKeys,
     state::{mongo_env, AppState},
 };
 use tower::ServiceExt;
+use uuid::Uuid;
 
 pub const CLAIRE_ADMIN_T1: &str = "20000000-0000-4000-8000-000000000001";
 pub const JULIEN_AGENT_T1: &str = "20000000-0000-4000-8000-000000000002";
@@ -33,6 +35,14 @@ pub const TICKET_JULIEN: &str = "30000000-0000-4000-8000-000000000001";
 pub const TICKET_T1_OTHER: &str = "30000000-0000-4000-8000-000000000004";
 pub const TICKET_T2: &str = "30000000-0000-4000-8000-000000000023";
 pub const TICKET_T1_DELETED: &str = "30000000-0000-4000-8000-000000000006";
+
+/// Password of every fixture user (docs/fixtures.md).
+pub const FIXTURE_PASSWORD: &str = "Password123!";
+pub const TEST_JWT_SECRET: &str = "test-secret-test-secret-test-secret!";
+
+pub fn test_jwt() -> JwtKeys {
+    JwtKeys::new(TEST_JWT_SECRET).unwrap()
+}
 
 pub fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures")
@@ -51,38 +61,54 @@ pub fn active_count(pred: impl Fn(&Value) -> bool) -> u64 {
         .count() as u64
 }
 
+/// Fixtures in memory, or MongoDB when `TEST_REPO=mongo`.
+pub async fn test_state() -> AppState {
+    if std::env::var("TEST_REPO").as_deref() == Ok("mongo") {
+        dotenvy::dotenv().ok();
+        let (uri, db) = mongo_env().expect("MONGODB_URI / MONGODB_DB");
+        AppState::from_mongo(&uri, &db, test_jwt())
+            .await
+            .expect("MongoDB connection")
+    } else {
+        AppState::from_fixtures(&fixtures_dir(), test_jwt()).expect("fixtures")
+    }
+}
+
 /// One app = one state. Requests sent through the same `TestApp` see each other's
 /// writes (in memory too), so a test can create, then read, then delete.
 pub struct TestApp {
     router: Router,
+    /// Direct repo access, to set up data the API can't create (yet).
+    pub state: AppState,
 }
 
 impl TestApp {
     pub async fn new() -> Self {
-        let state = if std::env::var("TEST_REPO").as_deref() == Ok("mongo") {
-            dotenvy::dotenv().ok();
-            let (uri, db) = mongo_env().expect("MONGODB_URI / MONGODB_DB");
-            AppState::from_mongo(&uri, &db)
-                .await
-                .expect("MongoDB connection")
-        } else {
-            AppState::from_fixtures(&fixtures_dir()).expect("fixtures")
-        };
+        let state = test_state().await;
         Self {
-            router: build_app(state),
+            router: build_app(state.clone()),
+            state,
         }
     }
 
-    pub async fn send(
+    /// A valid token for this user, without going through the login route.
+    pub async fn token_for(&self, user_id: &str) -> String {
+        let id = Uuid::parse_str(user_id).unwrap();
+        let user = self.state.users.find_by_id(id).await.unwrap().unwrap();
+        self.state.jwt.issue(user.id, user.role).unwrap().0
+    }
+
+    /// Request with arbitrary headers (e.g. `("authorization", "Bearer ...")`).
+    pub async fn send_with(
         &self,
         method: Method,
         uri: &str,
-        user: Option<&str>,
+        headers: &[(&str, &str)],
         body: Option<Value>,
     ) -> (StatusCode, Value) {
         let mut req = Request::builder().method(method).uri(uri);
-        if let Some(id) = user {
-            req = req.header("x-user-id", id);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
         }
         let body = match body {
             Some(json) => {
@@ -102,6 +128,41 @@ impl TestApp {
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         (status, json)
+    }
+
+    /// Request as `token` (Bearer), or anonymous with `None`.
+    pub async fn send_token(
+        &self,
+        method: Method,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let auth = token.map(|t| format!("Bearer {t}"));
+        let headers: Vec<(&str, &str)> = auth
+            .as_deref()
+            .map(|a| vec![("authorization", a)])
+            .unwrap_or_default();
+        self.send_with(method, uri, &headers, body).await
+    }
+
+    pub async fn login(&self, email: &str, password: &str) -> (StatusCode, Value) {
+        let body = serde_json::json!({ "email": email, "password": password });
+        self.send_with(Method::POST, "/api/v1/auth/login", &[], Some(body))
+            .await
+    }
+
+    /// Request as `user` (a fixture user id).
+    /// TEMPORARY: uses the dev header `X-User-Id` until step 5 switches it to a token.
+    pub async fn send(
+        &self,
+        method: Method,
+        uri: &str,
+        user: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let headers: Vec<(&str, &str)> = user.map(|id| vec![("x-user-id", id)]).unwrap_or_default();
+        self.send_with(method, uri, &headers, body).await
     }
 
     pub async fn get(&self, uri: &str, user: Option<&str>) -> (StatusCode, Value) {

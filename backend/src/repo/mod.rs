@@ -25,6 +25,9 @@ use crate::models::{Priority, Service, Status, Team, Ticket, User};
 pub enum RepoError {
     #[error("storage error: {0}")]
     Backend(String),
+    /// A unique index refused the write (today: `users.email`).
+    #[error("duplicate key")]
+    Duplicate,
 }
 
 pub type RepoResult<T> = Result<T, RepoError>;
@@ -84,6 +87,7 @@ pub struct TicketStatsRaw {
 pub trait TeamRepo: Send + Sync {
     async fn find_by_id(&self, id: Uuid) -> RepoResult<Option<Team>>;
     async fn list_all(&self) -> RepoResult<Vec<Team>>;
+    async fn insert(&self, team: &Team) -> RepoResult<()>;
 }
 
 #[async_trait]
@@ -93,6 +97,14 @@ pub trait UserRepo: Send + Sync {
     async fn find_by_ids(&self, ids: &[Uuid]) -> RepoResult<Vec<User>>;
     async fn list_by_team(&self, team_id: Uuid) -> RepoResult<Vec<User>>;
     async fn list_all(&self) -> RepoResult<Vec<User>>;
+    /// `email` must already be normalized (`models::normalize_email`).
+    /// Returns deactivated users too, never soft-deleted ones.
+    async fn find_by_email(&self, email: &str) -> RepoResult<Option<User>>;
+    /// `Err(RepoError::Duplicate)` if the email is already taken.
+    async fn insert(&self, user: &User) -> RepoResult<()>;
+    /// Replaces the stored user with the same id. `false` if there is none.
+    /// `Err(RepoError::Duplicate)` if the new email belongs to someone else.
+    async fn update(&self, user: &User) -> RepoResult<bool>;
 }
 
 #[async_trait]

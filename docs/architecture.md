@@ -11,7 +11,10 @@ ticket-app/
 │   │   ├── models.rs       modèle métier (= documents stockés)
 │   │   ├── dto.rs          formes des réponses JSON (= frontend/src/api/types.ts)
 │   │   ├── error.rs        AppError → réponse JSON {error:{code,message}}
-│   │   ├── auth.rs         extracteur CurrentUser (phase 1 : header X-User-Id)
+│   │   ├── auth.rs         extracteur CurrentUser : Bearer JWT, utilisateur rechargé en base à chaque requête
+│   │   ├── jwt.rs          émission / vérification des JWT (HS256, 8 h, JWT_SECRET)
+│   │   ├── password.rs     hachage argon2id, règle des 8 caractères
+│   │   ├── bootstrap.rs    création du premier admin (ADMIN_EMAIL / ADMIN_PASSWORD)
 │   │   ├── permissions.rs  TOUTES les règles d'accès, fonctions pures + tests
 │   │   ├── state.rs        AppState : Arc<dyn Repo> partagés entre requêtes
 │   │   ├── repo/mod.rs     traits TeamRepo / UserRepo / TicketRepo
@@ -45,6 +48,8 @@ ticket-app/
 | Méthode | Route | Notes |
 |---|---|---|
 | GET | `/api/v1/health` | public |
+| POST | `/api/v1/auth/login` | public · `{email, password}` → `{token, expires_at, user}` · 401 `invalid_credentials` (même réponse si email inconnu ou mot de passe faux) ou `account_disabled` |
+| GET | `/api/v1/auth/me` | utilisateur courant (jamais de hash) |
 | GET | `/api/v1/me` | utilisateur courant + équipe + `can_manage_team` |
 | GET | `/api/v1/tickets` | `q, status, priority, service, creator_id, mine, sort, order, page, page_size (≤100)` → `{items,page,page_size,total}` |
 | GET | `/api/v1/tickets/{id}` | 404 si autre équipe ou supprimé ; `allowed_statuses` = statuts atteignables par l'utilisateur |

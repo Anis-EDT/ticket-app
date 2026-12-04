@@ -2,10 +2,13 @@
 //! `build_app` from here to run requests without opening a real port.
 
 pub mod auth;
+pub mod bootstrap;
 pub mod dto;
 pub mod error;
 pub mod extract;
+pub mod jwt;
 pub mod models;
+pub mod password;
 pub mod permissions;
 pub mod repo;
 pub mod routes;

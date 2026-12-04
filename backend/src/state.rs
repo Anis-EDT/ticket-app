@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::jwt::JwtKeys;
 use crate::repo::{memory, mongo, RepoError, TeamRepo, TicketRepo, UserRepo};
 
 #[derive(Clone)]
@@ -15,19 +16,22 @@ pub struct AppState {
     pub teams: Arc<dyn TeamRepo>,
     pub users: Arc<dyn UserRepo>,
     pub tickets: Arc<dyn TicketRepo>,
+    /// Signs and verifies login tokens (cheap to clone: an `Arc` inside).
+    pub jwt: JwtKeys,
 }
 
 impl AppState {
-    pub fn from_fixtures(dir: &Path) -> Result<Self, RepoError> {
+    pub fn from_fixtures(dir: &Path, jwt: JwtKeys) -> Result<Self, RepoError> {
         let (teams, users, tickets) = memory::load_fixtures(dir)?;
         Ok(Self {
             teams: Arc::new(teams),
             users: Arc::new(users),
             tickets: Arc::new(tickets),
+            jwt,
         })
     }
 
-    pub async fn from_mongo(uri: &str, db_name: &str) -> Result<Self, RepoError> {
+    pub async fn from_mongo(uri: &str, db_name: &str, jwt: JwtKeys) -> Result<Self, RepoError> {
         let db = mongo::connect(uri, db_name).await?;
         mongo::ensure_indexes(&db).await?;
         let (teams, users, tickets) = mongo::repos(&db);
@@ -35,6 +39,7 @@ impl AppState {
             teams: Arc::new(teams),
             users: Arc::new(users),
             tickets: Arc::new(tickets),
+            jwt,
         })
     }
 
@@ -42,18 +47,20 @@ impl AppState {
     /// - `REPO=memory` (default): JSON fixtures from `FIXTURES_DIR` or `backend/fixtures`
     /// - `REPO=mongo`: needs `MONGODB_URI` and `MONGODB_DB`
     ///
+    /// `JWT_SECRET` is required in both cases.
     /// Returns a human-readable description of what was chosen, for the startup log.
     pub async fn from_env() -> Result<(Self, String), String> {
+        let jwt = JwtKeys::from_env()?;
         let repo = std::env::var("REPO").unwrap_or_else(|_| "memory".into());
         match repo.as_str() {
             "memory" => {
                 let dir = fixtures_dir();
-                let state = Self::from_fixtures(&dir).map_err(|e| e.to_string())?;
+                let state = Self::from_fixtures(&dir, jwt).map_err(|e| e.to_string())?;
                 Ok((state, format!("memory (fixtures: {})", dir.display())))
             }
             "mongo" => {
                 let (uri, db) = mongo_env()?;
-                let state = Self::from_mongo(&uri, &db)
+                let state = Self::from_mongo(&uri, &db, jwt)
                     .await
                     .map_err(|e| format!("MongoDB connection failed: {e}"))?;
                 Ok((state, format!("mongo (database: {db})")))

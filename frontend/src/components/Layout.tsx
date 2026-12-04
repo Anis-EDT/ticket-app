@@ -17,7 +17,7 @@ function CurrentUserCard() {
       <div>
         <div className="me-name">{me.full_name}</div>
         <div className="me-meta">
-          {me.business_role} · {ROLE_LABEL[me.app_role]} · {me.team.name}
+          {me.business_role} · {ROLE_LABEL[me.role]} · {me.team.name}
         </div>
       </div>
     </div>

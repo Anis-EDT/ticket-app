@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{AppRole, Priority, Service, Status, Team, User};
+use crate::models::{Priority, Role, Service, Status, Team, User};
 use crate::repo::{SortField, SortOrder};
 
 #[derive(Debug, Serialize)]
@@ -29,7 +29,8 @@ pub struct UserDto {
     pub full_name: String,
     pub email: String,
     pub business_role: String,
-    pub app_role: AppRole,
+    pub role: Role,
+    pub must_change_password: bool,
     pub is_active: bool,
     pub team: TeamSummary,
 }
@@ -43,7 +44,8 @@ impl UserDto {
             full_name: user.full_name(),
             email: user.email.clone(),
             business_role: user.business_role.clone(),
-            app_role: user.app_role,
+            role: user.role,
+            must_change_password: user.must_change_password,
             is_active: user.is_active,
             team: TeamSummary {
                 id: team.id,
@@ -63,6 +65,23 @@ pub struct MeDto {
 #[derive(Debug, Serialize)]
 pub struct MePermissions {
     pub can_manage_team: bool,
+}
+
+/// Body of POST /auth/login.
+/// No `Debug` derive on purpose: a `{:?}` in a log line would print the password.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoginInput {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoginResponse {
+    pub token: String,
+    /// When the token stops working (8 h after login). No refresh: log in again.
+    pub expires_at: DateTime<Utc>,
+    pub user: MeDto,
 }
 
 #[derive(Debug, Serialize)]
