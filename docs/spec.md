@@ -225,3 +225,77 @@ L’architecture suivante est proposée à titre indicatif ; elle pourra
 | **Front-end**       | Flutter         |
 | **Back-end**        | RUST            |
 | **Base de données** | MongoDB         |
+Authentification et autorisations
+Principes
+Pas d'inscription publique. Seul un admin crée les comptes agents.
+Pas d'envoi de mail. Mots de passe temporaires transmis par l'admin, réinitialisation faite par l'admin.
+Toute vérification de droits se fait côté serveur. Les guards côté React ne servent qu'à l'affichage.
+Rôles
+Rôle	Droits
+admin	Gère les utilisateurs (création, désactivation, réinitialisation du mot de passe, changement de rôle) + tous les droits d'un agent
+agent	Voit et traite tous les tickets, qu'ils lui soient assignés ou non. Pas d'accès à la gestion des utilisateurs.
+Modèle users (MongoDB)
+Champ	Type	Notes
+_id	ObjectId	
+email	string	unique (index unique), stocké en minuscules
+name	string	
+passwordHash	string	argon2id, jamais renvoyé par l'API
+role	"admin" | "agent"	
+mustChangePassword	bool	true à la création et après une réinitialisation
+active	bool	un compte désactivé ne peut plus se connecter
+createdAt / updatedAt	date	
+Premier admin (seed)
+
+Sans inscription, le premier compte est créé au démarrage du serveur :
+
+variables d'env ADMIN_EMAIL et ADMIN_PASSWORD ;
+si aucun utilisateur avec cet email n'existe, il est créé avec role: admin et mustChangePassword: false ;
+sinon, rien ne se passe (le seed est idempotent).
+Session
+Login : réponse avec un JWT (crate jsonwebtoken), envoyé ensuite dans le header Authorization: Bearer <token>.
+Payload : sub (id utilisateur), role, exp. Durée de vie : 8h. Secret dans la variable d'env JWT_SECRET.
+Pas de refresh token : à expiration, l'utilisateur se reconnecte.
+À chaque requête, l'extracteur Axum vérifie le token et recharge l'utilisateur en base, pour qu'une désactivation ou un changement de rôle soit pris en compte tout de suite.
+Endpoints
+
+Publics
+
+Méthode	Route	Description
+POST	/api/auth/login	{ email, password } → { token, user }. Message d'erreur identique si l'email est inconnu ou le mot de passe faux (« Identifiants invalides »). Refus si active: false.
+
+Utilisateur connecté
+
+Méthode	Route	Description
+GET	/api/auth/me	Renvoie l'utilisateur courant (sans passwordHash).
+POST	/api/auth/change-password	{ currentPassword, newPassword } → met mustChangePassword à false.
+
+Admin uniquement
+
+Méthode	Route	Description
+GET	/api/users	Liste des utilisateurs.
+POST	/api/users	{ email, name, role } → crée le compte, renvoie { user, temporaryPassword }. Le mot de passe temporaire n'est affiché qu'une fois.
+PATCH	/api/users/:id	Modifie name, role, active.
+POST	/api/users/:id/reset-password	Génère un nouveau mot de passe temporaire, renvoie { temporaryPassword }, remet mustChangePassword: true.
+Règles
+Changement de mot de passe obligatoire : tant que mustChangePassword vaut true, toutes les routes protégées renvoient 403 avec le code PASSWORD_CHANGE_REQUIRED, sauf /api/auth/me et /api/auth/change-password.
+Mot de passe : 8 caractères minimum.
+Mot de passe temporaire : 12 caractères aléatoires (générateur crypto-sécurisé).
+Protection de l'admin : un admin ne peut ni se désactiver lui-même ni retirer son propre rôle admin, pour qu'il reste toujours au moins un admin actif.
+Codes HTTP : 401 si non authentifié ou token invalide/expiré ; 403 si authentifié mais sans les droits.
+Front (React)
+Page de login. Lien « Mot de passe oublié ? » → message « Contactez votre administrateur pour réinitialiser votre mot de passe. »
+Page de changement de mot de passe, affichée de force si mustChangePassword vaut true.
+Page « Utilisateurs » (admin) : liste, création, activation/désactivation, changement de rôle, réinitialisation. Après une création ou une réinitialisation, une modale affiche le mot de passe temporaire avec un bouton « Copier » et l'avertissement qu'il ne sera plus visible.
+Stockage du token : localStorage. Sur une réponse 401, déconnexion et retour au login.
+Routes : protégées par rôle. Le menu « Utilisateurs » n'apparaît que pour les admins.
+Choix assumés (à mentionner dans le README)
+Mot de passe oublié : réinitialisation par l'admin, pas de self-service par mail (outil interne, pas de service d'envoi d'emails).
+Pas d'inscription : les comptes sont créés par l'admin.
+Critères d'acceptation
+[ ] Le serveur démarre et crée l'admin à partir des variables d'env.
+[ ] Un admin crée un agent et récupère son mot de passe temporaire.
+[ ] L'agent se connecte et doit changer son mot de passe avant tout accès.
+[ ] Un agent reçoit 403 sur /api/users.
+[ ] Un compte désactivé ne peut plus se connecter, et son token en cours est refusé.
+[ ] Après une réinitialisation par l'admin, l'ancien mot de passe ne fonctionne plus.
+[ ] passwordHash n'apparaît dans aucune réponse de l'API.
