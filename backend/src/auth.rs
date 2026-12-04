@@ -1,4 +1,14 @@
-//! Current-user extractor.
+//! Who is calling, and may they get in? Three extractors, from loosest to strictest:
+//!
+//! | Extractor     | Requires                                   | Used by                       |
+//! |---------------|--------------------------------------------|-------------------------------|
+//! | `AuthUser`    | valid token, active account                | /auth/me, /auth/change-password |
+//! | `CurrentUser` | + password already changed (else 403 `PASSWORD_CHANGE_REQUIRED`) | every other protected route |
+//! | `AdminUser`   | + role admin (else 403 `forbidden`)        | /users routes                 |
+//!
+//! A handler declares the level it needs just by its argument type, so "forgot to check"
+//! means "used the wrong type", which is visible in the signature. The rules themselves
+//! are in `permissions.rs`.
 //!
 //! `Authorization: Bearer <jwt>`: the token is verified (signature, expiry), then the user
 //! is RELOADED from the database on every request, so a deactivation or a role change
@@ -19,13 +29,46 @@ use axum::{
 };
 use uuid::Uuid;
 
-use crate::{error::AppError, jwt::TokenError, models::User, state::AppState};
+use crate::{error::AppError, jwt::TokenError, models::User, permissions, state::AppState};
 
 pub const USER_HEADER: &str = "x-user-id";
 
+/// Authenticated, even with a temporary password still to change.
+pub struct AuthUser(pub User);
+
+/// Authenticated AND free to use the app (no pending password change).
 pub struct CurrentUser(pub User);
 
+/// A `CurrentUser` who is also an admin.
+pub struct AdminUser(pub User);
+
 impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        // Reuse the looser extractor, then add one rule. `AuthUser(user)` in a `let`
+        // destructures the tuple struct and moves the `User` out of it.
+        let AuthUser(user) = AuthUser::from_request_parts(parts, state).await?;
+        if permissions::must_change_password_first(&user) {
+            return Err(AppError::PasswordChangeRequired);
+        }
+        Ok(CurrentUser(user))
+    }
+}
+
+impl FromRequestParts<AppState> for AdminUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
+        if !permissions::can_manage_users(&user) {
+            return Err(AppError::Forbidden("réservé aux administrateurs".into()));
+        }
+        Ok(AdminUser(user))
+    }
+}
+
+impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
@@ -49,7 +92,7 @@ impl FromRequestParts<AppState> for CurrentUser {
             .filter(|u| u.is_active)
             .ok_or(AppError::Unauthorized)?;
 
-        Ok(CurrentUser(user))
+        Ok(AuthUser(user))
     }
 }
 

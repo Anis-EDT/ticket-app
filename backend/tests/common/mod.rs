@@ -14,11 +14,14 @@ use axum::{
     http::{header, Method, Request, StatusCode},
     Router,
 };
+use chrono::Utc;
 use http_body_util::BodyExt;
 use serde_json::Value;
 use ticket_api::{
     build_app,
     jwt::JwtKeys,
+    models::{Role, User},
+    password::hash_password,
     state::{mongo_env, AppState},
 };
 use tower::ServiceExt;
@@ -173,4 +176,43 @@ impl TestApp {
 /// Fresh app + one GET: for read-only tests.
 pub async fn get(uri: &str, user: Option<&str>) -> (StatusCode, Value) {
     TestApp::new().await.get(uri, user).await
+}
+
+/// Creates a user in team 1 with a known password and a random email. For tests that
+/// modify users: fixture users are never changed (the Mongo test runs depend on them).
+/// Pair it with `soft_delete` at the end of the test.
+pub async fn create_user(
+    app: &TestApp,
+    password: &str,
+    role: Role,
+    must_change_password: bool,
+) -> User {
+    let now = Utc::now();
+    let user = User {
+        id: Uuid::new_v4(),
+        team_id: Uuid::parse_str(TEAM_1).unwrap(),
+        first_name: "Test".into(),
+        last_name: "Auth".into(),
+        email: format!("auth-test-{}@exemple-societe.fr", Uuid::new_v4().simple()),
+        business_role: "Test".into(),
+        role,
+        password_hash: hash_password(password).unwrap(),
+        must_change_password,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+        deleted_at: None,
+    };
+    app.state.users.insert(&user).await.unwrap();
+    user
+}
+
+/// Saves a modified user directly in the repo.
+pub async fn save(app: &TestApp, user: &User) {
+    assert!(app.state.users.update(user).await.unwrap());
+}
+
+pub async fn soft_delete(app: &TestApp, mut user: User) {
+    user.deleted_at = Some(Utc::now());
+    save(app, &user).await;
 }

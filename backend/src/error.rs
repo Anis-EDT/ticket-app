@@ -31,6 +31,10 @@ pub enum AppError {
     /// The user can see the resource but isn't allowed to do this action on it.
     #[error("{0}")]
     Forbidden(String),
+    /// Spec: while `must_change_password` is true, every protected route except
+    /// /auth/me and /auth/change-password answers 403 with this exact code.
+    #[error("Vous devez changer votre mot de passe avant de continuer.")]
+    PasswordChangeRequired,
     #[error("ressource introuvable")]
     NotFound,
     #[error("{0}")]
@@ -51,6 +55,7 @@ impl IntoResponse for AppError {
             AppError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
             AppError::AccountDisabled => (StatusCode::UNAUTHORIZED, "account_disabled"),
             AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::PasswordChangeRequired => (StatusCode::FORBIDDEN, "PASSWORD_CHANGE_REQUIRED"),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),

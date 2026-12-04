@@ -76,6 +76,14 @@ pub struct LoginInput {
     pub password: String,
 }
 
+/// Body of POST /auth/change-password. No `Debug`, same reason as `LoginInput`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePasswordInput {
+    pub current_password: String,
+    pub new_password: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct LoginResponse {
     pub token: String,

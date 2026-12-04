@@ -1,9 +1,11 @@
-//! Login.
+//! Login and password change.
+
+use chrono::Utc;
 
 use crate::{
-    dto::{LoginInput, LoginResponse},
+    dto::{ChangePasswordInput, LoginInput, LoginResponse, MeDto},
     error::AppError,
-    models::normalize_email,
+    models::{normalize_email, User},
     password,
     services::users,
     state::AppState,
@@ -23,7 +25,7 @@ pub async fn login(state: &AppState, input: LoginInput) -> Result<LoginResponse,
         Some(u) => u.password_hash.clone(),
         None => DUMMY_HASH.to_string(),
     };
-    let password_ok = verify_off_thread(input.password, hash).await?;
+    let password_ok = password::verify_password_async(input.password, hash).await?;
 
     // `match` with a guard: only "user found AND password correct" gets through.
     let user = match user {
@@ -42,17 +44,40 @@ pub async fn login(state: &AppState, input: LoginInput) -> Result<LoginResponse,
     })
 }
 
-/// Argon2 takes tens of milliseconds of pure CPU. Running it directly in an async
-/// function would block one of Tokio's few worker threads, delaying every other request
-/// scheduled on it. `spawn_blocking` moves it to a thread pool meant for that.
+/// Works with a temporary password too (that's the point). On success the user is free
+/// to use the app: `must_change_password` goes back to false.
 ///
-/// Rust note: the closure runs on another thread, possibly after this function's borrows
-/// are gone, so it must own its data (`move` + owned `String`s, not `&str`).
-/// `.await` gives `Result<bool, JoinError>`; a JoinError only happens if the closure panicked.
-pub(crate) async fn verify_off_thread(plain: String, hash: String) -> Result<bool, AppError> {
-    tokio::task::spawn_blocking(move || password::verify_password(&plain, &hash))
-        .await
-        .map_err(|e| AppError::Internal(format!("password check panicked: {e}")))
+/// Rust note: `user` is taken by value (`User`, not `&User`): we modify it and save it,
+/// and the caller has no further use for the old version.
+pub async fn change_password(
+    state: &AppState,
+    mut user: User,
+    input: ChangePasswordInput,
+) -> Result<MeDto, AppError> {
+    // Not a 401: the front logs out on any 401, and a typo shouldn't cost a re-login.
+    let current_ok =
+        password::verify_password_async(input.current_password.clone(), user.password_hash.clone())
+            .await?;
+    if !current_ok {
+        return Err(AppError::BadRequest(
+            "le mot de passe actuel est incorrect".into(),
+        ));
+    }
+    password::validate_new_password(&input.new_password)?;
+    if input.new_password == input.current_password {
+        return Err(AppError::BadRequest(
+            "le nouveau mot de passe doit être différent de l'actuel".into(),
+        ));
+    }
+
+    user.password_hash = password::hash_password_async(input.new_password).await?;
+    user.must_change_password = false;
+    user.updated_at = Utc::now();
+    if !state.users.update(&user).await? {
+        // Deleted between the token check and now.
+        return Err(AppError::Unauthorized);
+    }
+    users::me(state, &user).await
 }
 
 #[cfg(test)]

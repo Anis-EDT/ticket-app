@@ -11,44 +11,13 @@ use chrono::{Duration, Utc};
 use common::*;
 use serde_json::{json, Value};
 use ticket_api::{
+    auth::AdminUser,
     models::{Role, User},
-    password::hash_password,
 };
 use uuid::Uuid;
 
 const JULIEN_EMAIL: &str = "julien.bernard@exemple-societe.fr";
 const THOMAS_INACTIVE_EMAIL: &str = "thomas.petit@exemple-societe.fr";
-
-/// Creates an active agent in team 1 with a known password.
-async fn create_user(app: &TestApp, password: &str) -> User {
-    let now = Utc::now();
-    let user = User {
-        id: Uuid::new_v4(),
-        team_id: Uuid::parse_str(TEAM_1).unwrap(),
-        first_name: "Test".into(),
-        last_name: "Auth".into(),
-        email: format!("auth-test-{}@exemple-societe.fr", Uuid::new_v4().simple()),
-        business_role: "Test".into(),
-        role: Role::Agent,
-        password_hash: hash_password(password).unwrap(),
-        must_change_password: false,
-        is_active: true,
-        created_at: now,
-        updated_at: now,
-        deleted_at: None,
-    };
-    app.state.users.insert(&user).await.unwrap();
-    user
-}
-
-async fn save(app: &TestApp, user: &User) {
-    assert!(app.state.users.update(user).await.unwrap());
-}
-
-async fn soft_delete(app: &TestApp, mut user: User) {
-    user.deleted_at = Some(Utc::now());
-    save(app, &user).await;
-}
 
 async fn auth_me(app: &TestApp, token: &str) -> (StatusCode, Value) {
     app.send_token(Method::GET, "/api/v1/auth/me", Some(token), None)
@@ -198,7 +167,7 @@ async fn tokens_also_work_on_existing_routes() {
 #[tokio::test]
 async fn deactivation_invalidates_the_current_token() {
     let app = TestApp::new().await;
-    let mut user = create_user(&app, "MotDePasse!42").await;
+    let mut user = create_user(&app, "MotDePasse!42", Role::Agent, false).await;
     let (status, body) = app.login(&user.email, "MotDePasse!42").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let token = body["token"].as_str().unwrap().to_owned();
@@ -214,7 +183,7 @@ async fn deactivation_invalidates_the_current_token() {
 #[tokio::test]
 async fn role_change_is_seen_without_a_new_token() {
     let app = TestApp::new().await;
-    let mut user = create_user(&app, "MotDePasse!42").await;
+    let mut user = create_user(&app, "MotDePasse!42", Role::Agent, false).await;
     let (_, body) = app.login(&user.email, "MotDePasse!42").await;
     let token = body["token"].as_str().unwrap().to_owned();
     assert_eq!(auth_me(&app, &token).await.1["role"], "agent");
@@ -223,5 +192,189 @@ async fn role_change_is_seen_without_a_new_token() {
     save(&app, &user).await;
     assert_eq!(auth_me(&app, &token).await.1["role"], "admin");
 
+    soft_delete(&app, user).await;
+}
+
+// ---------- forced password change (PASSWORD_CHANGE_REQUIRED) ----------
+
+const TEMP_PASSWORD: &str = "Temporaire-123";
+
+/// Logs in a fresh user who still has a temporary password; returns (user, token).
+async fn user_with_temporary_password(app: &TestApp, role: Role) -> (User, String) {
+    let user = create_user(app, TEMP_PASSWORD, role, true).await;
+    let (status, body) = app.login(&user.email, TEMP_PASSWORD).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "login works with a temporary password"
+    );
+    assert_eq!(body["user"]["must_change_password"], true);
+    (user, body["token"].as_str().unwrap().to_owned())
+}
+
+async fn change_password(
+    app: &TestApp,
+    token: &str,
+    current: &str,
+    new: &str,
+) -> (StatusCode, Value) {
+    app.send_token(
+        Method::POST,
+        "/api/v1/auth/change-password",
+        Some(token),
+        Some(json!({ "current_password": current, "new_password": new })),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn temporary_password_blocks_everything_but_me_and_change_password() {
+    let app = TestApp::new().await;
+    let (user, token) = user_with_temporary_password(&app, Role::Agent).await;
+
+    for uri in ["/api/v1/tickets", "/api/v1/dashboard/stats", "/api/v1/me"] {
+        let (status, body) = app.send_token(Method::GET, uri, Some(&token), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+        assert_eq!(body["error"]["code"], "PASSWORD_CHANGE_REQUIRED", "{uri}");
+    }
+    let (status, body) = app
+        .send_token(
+            Method::POST,
+            "/api/v1/tickets",
+            Some(&token),
+            Some(json!({"title": "x", "description": "x", "priority": "Low", "service": "ADV"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "PASSWORD_CHANGE_REQUIRED");
+
+    let (status, me) = auth_me(&app, &token).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["must_change_password"], true);
+
+    soft_delete(&app, user).await;
+}
+
+#[tokio::test]
+async fn change_password_unblocks_and_replaces_the_old_password() {
+    let app = TestApp::new().await;
+    let (user, token) = user_with_temporary_password(&app, Role::Agent).await;
+
+    let (status, body) = change_password(&app, &token, TEMP_PASSWORD, "MonNouveauMdp!").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["must_change_password"], false);
+    assert!(!body.to_string().contains("password_hash"));
+
+    // Same token, now unblocked.
+    let (status, _) = app
+        .send_token(Method::GET, "/api/v1/tickets", Some(&token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Old password refused, new one accepted.
+    assert_eq!(
+        app.login(&user.email, TEMP_PASSWORD).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, body) = app.login(&user.email, "MonNouveauMdp!").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["user"]["must_change_password"], false);
+
+    soft_delete(&app, user).await;
+}
+
+#[tokio::test]
+async fn change_password_rejects_bad_input_without_logging_out() {
+    let app = TestApp::new().await;
+    let (user, token) = user_with_temporary_password(&app, Role::Agent).await;
+
+    // Wrong current password: 400, not 401 (the front logs out on 401).
+    let (status, _) = change_password(&app, &token, "pas-le-bon", "MonNouveauMdp!").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Too short.
+    let (status, body) = change_password(&app, &token, TEMP_PASSWORD, "court").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("8"));
+    // Same as the current one.
+    let (status, _) = change_password(&app, &token, TEMP_PASSWORD, TEMP_PASSWORD).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Missing field / camelCase field names.
+    let (status, _) = app
+        .send_token(
+            Method::POST,
+            "/api/v1/auth/change-password",
+            Some(&token),
+            Some(json!({ "currentPassword": TEMP_PASSWORD, "newPassword": "MonNouveauMdp!" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Still blocked: nothing was changed.
+    let (_, me) = auth_me(&app, &token).await;
+    assert_eq!(me["must_change_password"], true);
+
+    soft_delete(&app, user).await;
+}
+
+#[tokio::test]
+async fn change_password_requires_a_token() {
+    let app = TestApp::new().await;
+    let (status, _) = app
+        .send_token(
+            Method::POST,
+            "/api/v1/auth/change-password",
+            None,
+            Some(json!({ "current_password": "a", "new_password": "bbbbbbbb" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+// ---------- AdminUser extractor ----------
+// No admin route exists yet (step 4), so the extractor is tested on a throwaway route.
+
+async fn admin_only(AdminUser(user): AdminUser) -> String {
+    user.email
+}
+
+async fn call_admin_route(app: &TestApp, token: &str) -> (StatusCode, Value) {
+    use axum::{body::Body, http::Request, routing::get, Router};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let router = Router::new()
+        .route("/admin-only", get(admin_only))
+        .with_state(app.state.clone());
+    let req = Request::builder()
+        .uri("/admin-only")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = router.oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn admin_user_extractor_checks_role_and_pending_password_change() {
+    let app = TestApp::new().await;
+
+    let agent = app.token_for(JULIEN_AGENT_T1).await;
+    let (status, body) = call_admin_route(&app, &agent).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
+
+    let admin = app.token_for(CLAIRE_ADMIN_T1).await;
+    assert_eq!(call_admin_route(&app, &admin).await.0, StatusCode::OK);
+
+    // An admin with a temporary password must change it first, like everyone.
+    let (user, token) = user_with_temporary_password(&app, Role::Admin).await;
+    let (status, body) = call_admin_route(&app, &token).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "PASSWORD_CHANGE_REQUIRED");
     soft_delete(&app, user).await;
 }

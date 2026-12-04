@@ -33,6 +33,16 @@ pub fn can_manage_team(user: &User, team_id: Uuid) -> bool {
     user.team_id == team_id && user.role == Role::Admin
 }
 
+/// User management (/users routes) is for admins only.
+pub fn can_manage_users(user: &User) -> bool {
+    user.role == Role::Admin
+}
+
+/// A user with a temporary password may only see who they are and change it.
+pub fn must_change_password_first(user: &User) -> bool {
+    user.must_change_password
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,5 +122,19 @@ mod tests {
         assert!(!can_manage_team(&agent, Uuid::from_u128(1)));
         assert!(can_manage_team(&admin, Uuid::from_u128(1)));
         assert!(!can_manage_team(&admin, Uuid::from_u128(2)));
+    }
+
+    #[test]
+    fn only_admins_manage_users() {
+        assert!(can_manage_users(&user(1, 1, Role::Admin)));
+        assert!(!can_manage_users(&user(1, 10, Role::Agent)));
+    }
+
+    #[test]
+    fn temporary_password_blocks_until_changed() {
+        let mut u = user(1, 10, Role::Agent);
+        assert!(!must_change_password_first(&u));
+        u.must_change_password = true;
+        assert!(must_change_password_first(&u));
     }
 }

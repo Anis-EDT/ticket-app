@@ -20,6 +20,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/health", get(health))
         .route("/auth/login", post(auth::login))
         .route("/auth/me", get(auth::me))
+        .route("/auth/change-password", post(auth::change_password))
         .route("/me", get(me::me))
         .route("/tickets", get(tickets::list).post(tickets::create))
         .route(

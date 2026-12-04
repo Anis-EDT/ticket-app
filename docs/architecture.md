@@ -35,7 +35,16 @@ ticket-app/
 ## Erreurs
 
 `{"error":{"code","message"}}` · 400 `bad_request` (corps ou paramètres invalides, champ inconnu) · 401 `unauthorized` ·
-403 `forbidden` · 404 `not_found` · 409 `conflict` (transition de statut interdite) · 500 `internal`.
+403 `forbidden` · 403 `PASSWORD_CHANGE_REQUIRED` (mot de passe temporaire pas encore changé : toutes les routes sauf
+`/auth/me` et `/auth/change-password`) · 404 `not_found` · 409 `conflict` (transition de statut interdite) · 500 `internal`.
+
+## Extracteurs d'authentification (`auth.rs`)
+
+| Extracteur | Exige | Utilisé par |
+|---|---|---|
+| `AuthUser` | token valide, compte actif (401 sinon) | `/auth/me`, `/auth/change-password` |
+| `CurrentUser` | + mot de passe déjà changé (403 `PASSWORD_CHANGE_REQUIRED` sinon) | toutes les autres routes protégées |
+| `AdminUser` | + rôle `admin` (403 `forbidden` sinon) | routes `/users` |
 
 ## Flux d'une requête
 
@@ -49,7 +58,8 @@ ticket-app/
 |---|---|---|
 | GET | `/api/v1/health` | public |
 | POST | `/api/v1/auth/login` | public · `{email, password}` → `{token, expires_at, user}` · 401 `invalid_credentials` (même réponse si email inconnu ou mot de passe faux) ou `account_disabled` |
-| GET | `/api/v1/auth/me` | utilisateur courant (jamais de hash) |
+| GET | `/api/v1/auth/me` | utilisateur courant (jamais de hash), accessible même si `must_change_password` |
+| POST | `/api/v1/auth/change-password` | `{current_password, new_password}` (≥ 8 caractères, différent de l'actuel) → utilisateur à jour, `must_change_password: false` · 400 si mot de passe actuel faux (pas 401 : le front se déconnecte sur 401) |
 | GET | `/api/v1/me` | utilisateur courant + équipe + `can_manage_team` |
 | GET | `/api/v1/tickets` | `q, status, priority, service, creator_id, mine, sort, order, page, page_size (≤100)` → `{items,page,page_size,total}` |
 | GET | `/api/v1/tickets/{id}` | 404 si autre équipe ou supprimé ; `allowed_statuses` = statuts atteignables par l'utilisateur |
